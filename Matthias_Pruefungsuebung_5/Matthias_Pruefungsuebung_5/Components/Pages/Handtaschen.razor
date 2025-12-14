@@ -1,0 +1,301 @@
+﻿@page "/handtaschen"
+@rendermode InteractiveServer
+@implements IDisposable
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using Matthias_Pruefungsuebung_5.Models
+@using HandtaschenEntity = Matthias_Pruefungsuebung_5.Models.Handtaschen
+
+<PageTitle>Handtaschen</PageTitle>
+
+<h3>Handtaschen – CRUD</h3>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="alert alert-info">@_message</div>
+}
+
+<div class="row g-4">
+
+    <!-- ===================== LISTE ===================== -->
+    <div class="col-12 col-lg-7">
+        <div class="card">
+            <div class="card-header">
+                <strong>Liste</strong>
+                <button class="btn btn-sm btn-outline-secondary float-end" @onclick="ReloadAsync">Reload</button>
+            </div>
+            <div class="card-body">
+
+                @if (_isLoading)
+                {
+                    <p>Lade Daten …</p>
+                }
+                else if (_items.Count == 0)
+                {
+                    <p>Keine Einträge vorhanden.</p>
+                }
+                else
+                {
+                    <table class="table table-sm table-striped align-middle">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Marke</th>
+                                <th>Modell</th>
+                                <th>Farbe</th>
+                                <th>Material</th>
+                                <th class="text-end">Preis</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var it in _items)
+                            {
+                                <tr>
+                                    <td>@it.HandtaschenId</td>
+                                    <td>@it.Marke</td>
+                                    <td>@it.Modell</td>
+                                    <td>@it.Farbe</td>
+                                    <td>@it.Material</td>
+                                    <td class="text-end">@FormatPreis(it.Preis)</td>
+                                    <td class="text-end">
+                                        <button class="btn btn-sm btn-primary me-1"
+                                                @onclick="() => BeginEditAsync(it.HandtaschenId)">
+                                            Edit
+                                        </button>
+                                        <button class="btn btn-sm btn-danger"
+                                                @onclick="() => DeleteAsync(it.HandtaschenId)">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== INSERT ===================== -->
+    <div class="col-12 col-lg-5">
+
+        <div class="card mb-4">
+            <div class="card-header"><strong>Insert</strong></div>
+            <div class="card-body">
+
+                <EditForm Model="_newItem" OnValidSubmit="InsertAsync">
+                    <div class="mb-2">
+                        <label>Marke</label>
+                        <InputText class="form-control" @bind-Value="_newItem.Marke" />
+                    </div>
+                    <div class="mb-2">
+                        <label>Modell</label>
+                        <InputText class="form-control" @bind-Value="_newItem.Modell" />
+                    </div>
+                    <div class="mb-2">
+                        <label>Farbe</label>
+                        <InputText class="form-control" @bind-Value="_newItem.Farbe" />
+                    </div>
+                    <div class="mb-2">
+                        <label>Material</label>
+                        <InputText class="form-control" @bind-Value="_newItem.Material" />
+                    </div>
+                    <div class="mb-3">
+                        <label>Preis</label>
+                        <InputNumber class="form-control" @bind-Value="_newItem.Preis" />
+                    </div>
+
+                    <button class="btn btn-success" type="submit">Insert</button>
+                    <button class="btn btn-outline-secondary ms-2" type="button" @onclick="ResetInsert">
+                        Reset
+                    </button>
+                </EditForm>
+
+            </div>
+        </div>
+
+        <!-- ===================== UPDATE ===================== -->
+        <div class="card">
+            <div class="card-header"><strong>Update</strong></div>
+            <div class="card-body">
+
+                @if (_editItem is null)
+                {
+                    <p>Eintrag über <em>Edit</em> auswählen.</p>
+                }
+                else
+                {
+                    <EditForm Model="_editItem" OnValidSubmit="SaveEditAsync">
+                        <div class="mb-2">
+                            <label>ID</label>
+                            <input class="form-control" value="@_editItem.HandtaschenId" disabled />
+                        </div>
+
+                        <div class="mb-2">
+                            <label>Marke</label>
+                            <InputText class="form-control" @bind-Value="_editItem.Marke" />
+                        </div>
+                        <div class="mb-2">
+                            <label>Modell</label>
+                            <InputText class="form-control" @bind-Value="_editItem.Modell" />
+                        </div>
+                        <div class="mb-2">
+                            <label>Farbe</label>
+                            <InputText class="form-control" @bind-Value="_editItem.Farbe" />
+                        </div>
+                        <div class="mb-2">
+                            <label>Material</label>
+                            <InputText class="form-control" @bind-Value="_editItem.Material" />
+                        </div>
+                        <div class="mb-3">
+                            <label>Preis</label>
+                            <InputNumber class="form-control" @bind-Value="_editItem.Preis" />
+                        </div>
+
+                        <button class="btn btn-primary" type="submit">Save</button>
+                        <button class="btn btn-outline-secondary ms-2" type="button" @onclick="CancelEdit">
+                            Cancel
+                        </button>
+                    </EditForm>
+                }
+
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@code
+{
+    // Vorgabe: ohne Dependency Injection
+    private MyDbContext DbContext = new MyDbContext();
+
+    private readonly List<HandtaschenEntity> _items = new();
+    private HandtaschenEntity _newItem = new();
+    private HandtaschenEntity? _editItem;
+
+    private bool _isLoading = true;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _isLoading = true;
+        _message = null;
+
+        try
+        {
+            _items.Clear();
+            _items.AddRange(
+                await DbContext.Set<HandtaschenEntity>()
+                    .AsNoTracking()
+                    .OrderBy(x => x.HandtaschenId)
+                    .ToListAsync()
+            );
+        }
+        catch (Exception ex)
+        {
+            _message = "Fehler beim Laden: " + ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task InsertAsync()
+    {
+        try
+        {
+            DbContext.Set<HandtaschenEntity>().Add(_newItem);
+            await DbContext.SaveChangesAsync();
+
+            _newItem = new HandtaschenEntity();
+            _message = "Insert OK";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _message = "Insert fehlgeschlagen: " + ex.Message;
+        }
+    }
+
+    private void ResetInsert()
+    {
+        _newItem = new HandtaschenEntity();
+        _message = null;
+    }
+
+    private async Task BeginEditAsync(int id)
+    {
+        _editItem = await DbContext.Set<HandtaschenEntity>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.HandtaschenId == id);
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editItem is null) return;
+
+        try
+        {
+            var entity = await DbContext.Set<HandtaschenEntity>()
+                .FirstAsync(x => x.HandtaschenId == _editItem.HandtaschenId);
+
+            entity.Marke = _editItem.Marke;
+            entity.Modell = _editItem.Modell;
+            entity.Farbe = _editItem.Farbe;
+            entity.Material = _editItem.Material;
+            entity.Preis = _editItem.Preis;
+
+            await DbContext.SaveChangesAsync();
+
+            _editItem = null;
+            _message = "Update OK";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _message = "Update fehlgeschlagen: " + ex.Message;
+        }
+    }
+
+    private void CancelEdit()
+    {
+        _editItem = null;
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        try
+        {
+            var entity = await DbContext.Set<HandtaschenEntity>()
+                .FirstAsync(x => x.HandtaschenId == id);
+
+            DbContext.Set<HandtaschenEntity>().Remove(entity);
+            await DbContext.SaveChangesAsync();
+
+            _message = "Delete OK";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _message = "Delete fehlgeschlagen: " + ex.Message;
+        }
+    }
+
+    private static string FormatPreis(decimal? preis)
+        => preis.HasValue ? preis.Value.ToString("0.00") : "";
+
+    public void Dispose()
+    {
+        DbContext.Dispose();
+    }
+}
